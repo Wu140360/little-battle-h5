@@ -1,0 +1,11 @@
+# 依赖与工具产物
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# 开发临时文件
+_prev/
+_extract/
+*.log

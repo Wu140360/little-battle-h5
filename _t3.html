@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>T3</title>
+<script src="engine/CCBoot.js"></script>
+</head><body style="background:#fff">
+<div id="a" style="font:16px monospace;color:#000;padding:8px;white-space:pre-wrap">start</div>
+<script>
+var log=[];
+function L(s){ log.push(s); document.getElementById('a').textContent = log.join('\n'); }
+window.onerror=function(m,s,l,c){ L('ONERROR '+m+' @'+l+':'+c); };
+try {
+  cc.game.onStart = function(){ L('ONSTART called; engineLoaded='+cc._engineLoaded); };
+  L('before run, config=' + JSON.stringify(cc.game.config));
+  cc.game.run();
+  L('after run; config=' + JSON.stringify(cc.game.config));
+  L('engineLoaded=' + cc._engineLoaded + ' prepared=' + cc.game._prepared + ' prepareCalled=' + cc.game._prepareCalled);
+} catch(e) { L('THROW ' + e.message + '\n' + e.stack); }
+</script>
+</body></html>

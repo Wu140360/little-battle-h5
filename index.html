@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>小小战役 · HTML5</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="full-screen" content="yes">
+<meta name="screen-orientation" content="landscape">
+<meta name="x5-fullscreen" content="true">
+<meta name="360-fullscreen" content="true">
+<style>
+  @font-face {
+    font-family: "MVBOLI";
+    src: url("assets/gui/uiwork/MVBOLI.TTF") format("truetype");
+    font-display: block;
+  }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden;
+    -webkit-tap-highlight-color: rgba(0,0,0,0);
+    -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none;
+    touch-action: none;
+  }
+  #gameCanvas { display: block; width: 100%; height: 100%; }
+  #bootHint {
+    position: absolute; left: 0; right: 0; bottom: 12%;
+    text-align: center; color: #c9b489; font: 14px/1.6 "MVBOLI", "Microsoft YaHei", sans-serif;
+    letter-spacing: 2px; pointer-events: none; opacity: .85;
+  }
+  #bootHint.hide { display: none; }
+  #dbglog {
+    position: absolute; left: 0; bottom: 0; width: 100%; max-height: 46%;
+    overflow: auto; font: 11px/1.4 monospace; color: #9f9;
+    background: rgba(0, 0, 0, .78); padding: 4px 6px; z-index: 99;
+    pointer-events: none; white-space: pre-wrap; display: none;
+  }
+</style>
+<script src="engine/CCBoot.js"></script>
+<script>
+/* ---------- 调试设施：把运行期错误/日志画到页面上 ---------- */
+(function () {
+  var buf = [];
+  var DEBUG = /[?&]debug=1/.test(location.search);
+
+  function panel() { return document.getElementById('dbglog'); }
+  function paint(text, bad) {
+    var d = document.getElementById('bootHint');
+    if (!d) { buf.push(text); return; }
+    d.className = '';
+    d.style.display = bad ? 'block' : '';
+    d.style.color = bad ? '#ff6b6b' : '#c9b489';
+    d.style.font = '12px/1.45 monospace';
+    d.style.whiteSpace = 'pre-wrap';
+    d.style.left = '8px'; d.style.right = '8px'; d.style.bottom = '6px';
+    d.style.textAlign = 'left';
+    d.textContent = text.slice(0, 1600);
+  }
+  window.__lbErr = function (msg) { paint(String(msg), true); };
+  window.onerror = function (m, s, l, c) {
+    window.__lbErr(m + '\n@' + (s || '').split('/').pop() + ':' + l + ':' + c);
+  };
+
+  function initPanel() {
+    if (DEBUG) {
+      var p = panel();
+      p.style.display = 'block';
+      p.textContent = buf.join('\n');
+    }
+  }
+  window.__lbLog = function () {
+    var line = Array.prototype.map.call(arguments, function (a) {
+      try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch (e) { return '?'; }
+    }).join(' ');
+    buf.push(line);
+    if (DEBUG) {
+      var p = panel();
+      if (p) { p.textContent += line + '\n'; p.scrollTop = p.scrollHeight; }
+    }
+  };
+  ['log', 'warn', 'error', 'info'].forEach(function (k) {
+    var orig = console[k];
+    console[k] = function () {
+      window.__lbLog.apply(null, arguments);
+      if (orig) orig.apply(console, arguments);
+    };
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    initPanel();
+    if (DEBUG) {
+      var cv = document.getElementById('gameCanvas');
+      ['mousedown', 'mouseup', 'touchstart'].forEach(function (ev) {
+        cv.addEventListener(ev, function (e) {
+          window.__lbLog('[dom] ' + ev + ' ' + (e.clientX | 0) + ',' + (e.clientY | 0)
+            + ' canvas=' + cv.width + 'x' + cv.height);
+        }, true);
+      });
+    }
+    if (buf.length) window.__lbLog('--- boot log flushed ---');
+  });
+})();
+</script>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="bootHint">正在加载战场资源…</div>
+<div id="dbglog"></div>
+<script src="main.js"></script>
+</body>
+</html>

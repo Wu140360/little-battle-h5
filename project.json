@@ -1,0 +1,28 @@
+{
+  "debugMode": 1,
+  "noCache": false,
+  "showFPS": false,
+  "frameRate": 60,
+  "id": "gameCanvas",
+  "renderMode": 0,
+  "engineDir": "engine/",
+  "modules": [
+    "cocos2d"
+  ],
+  "jsList": [
+    "src/core/paths.js",
+    "src/core/data.js",
+    "src/core/plist.js",
+    "src/ui/uiloader.js",
+    "src/ui/widgets.js",
+    "src/ui/hud.js",
+    "src/game/unit.js",
+    "src/game/building.js",
+    "src/game/battlefield.js",
+    "src/scenes/loading.js",
+    "src/scenes/stage.js",
+    "src/scenes/levelselect.js",
+    "src/scenes/battle.js",
+    "src/main-scene.js"
+  ]
+}
