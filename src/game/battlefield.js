@@ -21,6 +21,7 @@ LB.Battlefield = function (scene) {
     this.timeLimit = 0;
     this.teamThemes = {};
     this.grid = null;
+    this._fields = {};
     this._spawnAcc = {};
     this._pathCalls = 0;
 };
@@ -79,6 +80,53 @@ LB.Battlefield.prototype = {
         this.recountSoldiers();
         this.bindSounds();
         this.startUpdate();
+
+        // ?sim=N：载入后立刻推进 N 个逻辑步（每步 1/30 秒），用于回归验证战斗进程
+        var m2 = /[?&]sim=(\d+)/.exec(location.search);
+        var runSim = function () {
+            var steps = Math.min(parseInt(m2[1], 10), 3000);
+            for (var i = 0; i < steps && !self.over; i++) {
+                self.tick(1 / 30);
+                if (i % 200 === 0) {
+                    var uu = self.units[0];
+                    cc.log('[sim step ' + i + '] u0=' + (uu ? Math.round(uu.wx) + ',' + Math.round(uu.wy) : '-')
+                        + ' walkCalls=' + (self._walkCalls || 0)
+                        + ' upd=' + (self._updCalls || 0) + ' st=' + (uu ? uu._animState : '-')
+                        + ' tgt=' + (uu && uu.target ? uu.target.id : '-'));
+                }
+            }
+            var castles = self.buildings.filter(function (b) { return b.type === 'castle'; })
+                .map(function (b) { return b.own + ':' + Math.round(b.hp) + '/' + Math.round(b.maxHp); });
+            var sample = self.units.slice(0, 4).map(function (u) {
+                return u.kind + '@' + Math.round(u.wx) + ',' + Math.round(u.wy)
+                    + (u.target ? '>b' + u.target.id : '>-') + (u.dead ? 'D' : '');
+            });
+            cc.log('[sim] steps=' + steps + ' units=' + self.units.length
+                + ' gold=' + Math.round(self.gold) + ' el=' + self.elapsed.toFixed(1)
+                + ' castles=' + castles.join(' ')
+                + ' grid=' + (self._gridReady ? 1 : 0)
+                + ' sample=' + sample.join(' | '));
+            var dmg = self.buildings.filter(function (b) { return b.hp < b.maxHp - 1; })
+                .map(function (b) { return b.id + ':' + b.type + '/' + b.own + '/' + Math.round(b.hp); });
+            cc.log('[sim] damaged=' + (dmg.join(' ') || 'none') + ' over=' + self.over);
+            var u0 = self.units[0];
+            if (u0) {
+                var foe = self.nearestEnemyUnit(u0);
+                cc.log('[sim] u0 kind=' + u0.kind + ' hp=' + Math.round(u0.hp) + '/' + u0.maxHp
+                    + ' atk=' + u0.atk + ' spd=' + u0.speed + ' st=' + u0._animState
+                    + ' cd=' + Math.round(u0.cooldown) + ' cooldown/' + u0.interval
+                    + ' foe=' + (foe ? Math.round(LB.dist(u0.wx, u0.wy, foe.wx, foe.wy)) : 'none')
+                    + ' walk=' + self.canWalkAt(u0.wx, u0.wy) + ',' + self.canWalkAt(u0.wx, u0.wy + 20));
+            }
+        };
+        if (m2) {
+            var tries = 0;
+            var wait = function () {
+                if (self._gridReady || ++tries > 60) { runSim(); return; }
+                setTimeout(wait, 100);
+            };
+            wait();
+        }
     },
 
     /* ---------------- 阵营 ---------------- */
@@ -124,23 +172,35 @@ LB.Battlefield.prototype = {
                 var ctx = cv.getContext('2d');
                 ctx.drawImage(img, 0, 0, cols, rows);
                 var data = ctx.getImageData(0, 0, cols, rows).data;
-                for (var i = 0; i < cols * rows; i++) {
-                    var r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
-                    var walk = 1;
-                    if (a < 40) walk = 0;                                   // 岛外
-                    else if (b > r + 18 && b > g + 6) walk = 0;             // 水面
-                    else if (r > 190 && r - g > 95 && g < 130) walk = 0;     // 岩浆
-                    grid[i] = walk;
+                // 图片是从上往下扫的，而世界坐标 y 向上，写入时要把行翻转
+                for (var row = 0; row < rows; row++) {
+                    var dstRow = rows - 1 - row;
+                    for (var col = 0; col < cols; col++) {
+                        var i = (row * cols + col) * 4;
+                        var r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+                        var walk = 1;
+                        if (a < 40) walk = 0;                                   // 岛外
+                        else if (b > r + 18 && b > g + 6) walk = 0;             // 水面
+                        else if (r > 190 && r - g > 95 && g < 130) walk = 0;     // 岩浆
+                        grid[dstRow * cols + col] = walk;
+                    }
                 }
                 // BlockEditor 阻挡格
                 var bs = map.bw || 32;
-                (map.blocks || []).forEach(function (p) {
+                var noBlocks = /[?&]noblocks=1/.test(location.search);
+                (noBlocks ? [] : (map.blocks || [])).forEach(function (p) {
                     var x0 = Math.floor(p[0] * bs / cell), y0 = Math.floor((map.h - (p[1] + 1) * bs) / cell);
                     var x1 = Math.floor((p[0] + 1) * bs / cell), y1 = Math.floor((map.h - p[1] * bs) / cell);
                     for (var yy = Math.max(0, y0); yy < Math.min(rows, y1); yy++)
                         for (var xx = Math.max(0, x0); xx < Math.min(cols, x1); xx++)
                             grid[yy * cols + xx] = 0;
                 });
+                var walkCount = 0;
+                for (var wi = 0; wi < grid.length; wi++) walkCount += grid[wi];
+                if (/[?&]debug=1/.test(location.search)) {
+                    cc.log('[grid] ' + cols + 'x' + rows + ' walkable='
+                        + (walkCount / grid.length * 100).toFixed(1) + '% blocks=' + (map.blocks ? map.blocks.length : 0));
+                }
                 self._gridReady = true;
             } catch (e) {
                 cc.log('walk grid fail', e);
@@ -163,76 +223,119 @@ LB.Battlefield.prototype = {
         return this.cellAt(wx, wy) === 1;
     },
 
-    /** 目标方向：直线优先，被挡则 A* 绕行 */
-    pathDir: function (unit, tx, ty) {
+    /** 为某个据点计算一张 BFS 距离场（一次性，后续 O(1) 查表） */
+    fieldFor: function (b) {
+        if (!this._gridReady || !this.grid) return null;
+        var key = b.id;
+        if (this._fields[key]) return this._fields[key];
+
+        var c = this.cellSize, cols = this.cols, rows = this.rows;
+        var sx = LB.clamp(Math.floor(b.wx / c), 0, cols - 1);
+        var sy = LB.clamp(Math.floor(b.wy / c), 0, rows - 1);
+        if (!this.grid[sy * cols + sx]) {
+            var found = null;
+            for (var r = 1; r <= 8 && !found; r++) {
+                for (var ax = -r; ax <= r && !found; ax++) {
+                    for (var ay = -r; ay <= r && !found; ay++) {
+                        var qx = sx + ax, qy = sy + ay;
+                        if (qx >= 0 && qy >= 0 && qx < cols && qy < rows && this.grid[qy * cols + qx]) found = [qx, qy];
+                    }
+                }
+            }
+            if (!found) return null;
+            sx = found[0]; sy = found[1];
+        }
+
+        var field = new Int16Array(cols * rows);
+        field.fill(-1);
+        var queue = new Int32Array(cols * rows);
+        var qh = 0, qt = 0;
+        field[sy * cols + sx] = 0;
+        queue[qt++] = sy * cols + sx;
+        while (qh < qt) {
+            var cur = queue[qh++];
+            var cxx = cur % cols, cyy = (cur - cxx) / cols;
+            var d = field[cur] + 1;
+            for (var k = 0; k < 4; k++) {
+                var nx = cxx + (k === 0 ? 1 : (k === 1 ? -1 : 0));
+                var ny = cyy + (k === 2 ? 1 : (k === 3 ? -1 : 0));
+                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+                var idx = ny * cols + nx;
+                if (!this.grid[idx] || field[idx] >= 0) continue;
+                field[idx] = d;
+                queue[qt++] = idx;
+            }
+        }
+        this._fields[key] = field;
+        return field;
+    },
+
+    /** 距离场下坡的下一格中心（作为航点） */
+    nextWaypoint: function (unit, target) {
+        var field = this.fieldFor(target);
+        if (!field) return null;
+        var c = this.cellSize, cols = this.cols, rows = this.rows;
+        var cx = LB.clamp(Math.floor(unit.wx / c), 0, cols - 1);
+        var cy = LB.clamp(Math.floor(unit.wy / c), 0, rows - 1);
+        var best = null, bd = 1e9;
+        var R = (field[cy * cols + cx] < 0) ? 4 : 1;   // 站在不可达区域就找更远的可达格
+        for (var ax = -R; ax <= R; ax++) {
+            for (var ay = -R; ay <= R; ay++) {
+                if (!ax && !ay) continue;
+                var nx = cx + ax, ny = cy + ay;
+                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+                var v = field[ny * cols + nx];
+                if (v < 0) continue;
+                var tx = nx * c + c / 2, ty = ny * c + c / 2;
+                var score = v * 6 + LB.dist(unit.wx, unit.wy, tx, ty) * 0.1;
+                if (score < bd) { bd = score; best = { x: tx, y: ty }; }
+            }
+        }
+        return best;
+    },
+
+    /** 从距离场里挑一个下坡方向 */
+    dirFromField: function (unit, field) {
+        var c = this.cellSize, cols = this.cols, rows = this.rows;
+        var cx = LB.clamp(Math.floor(unit.wx / c), 0, cols - 1);
+        var cy = LB.clamp(Math.floor(unit.wy / c), 0, rows - 1);
+        var best = null, bd = 1e9;
+        for (var ax = -1; ax <= 1; ax++) {
+            for (var ay = -1; ay <= 1; ay++) {
+                if (!ax && !ay) continue;
+                var nx = cx + ax, ny = cy + ay;
+                if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+                var v = field[ny * cols + nx];
+                if (v < 0) continue;
+                var tx = nx * c + c / 2, ty = ny * c + c / 2;
+                var dist = LB.dist(unit.wx, unit.wy, tx, ty);
+                var score = v * 100 + dist;
+                if (score < bd) { bd = score; best = { x: tx, y: ty }; }
+            }
+        }
+        if (!best) return null;
+        var dx = best.x - unit.wx, dy = best.y - unit.wy;
+        var d2 = Math.sqrt(dx * dx + dy * dy) || 1;
+        return { x: dx / d2, y: dy / d2 };
+    },
+
+    /** 目标方向：能直走就直走，被挡就沿距离场绕 */
+    pathDir: function (unit, tx, ty, target) {
         var dx = tx - unit.wx, dy = ty - unit.wy;
         var d = Math.sqrt(dx * dx + dy * dy) || 1;
         var nx = dx / d, ny = dy / d;
 
         if (!this._gridReady) return { x: nx, y: ny };
+        if (this.canWalkAt(unit.wx + nx * 30, unit.wy + ny * 30)) return { x: nx, y: ny };
 
-        var look = 44;
-        if (this.canWalkAt(unit.wx + nx * look, unit.wy + ny * look)) return { x: nx, y: ny };
-
-        // 找绕行方向
-        var path = this.astar(unit.wx, unit.wy, tx, ty);
-        if (path && path.length > 1) {
-            var node = path[Math.min(1, path.length - 1)];
-            var ax = node.x - unit.wx, ay = node.y - unit.wy;
-            var ad = Math.sqrt(ax * ax + ay * ay) || 1;
-            return { x: ax / ad, y: ay / ad };
+        if (target) {
+            var field = this.fieldFor(target);
+            if (field) {
+                var dir = this.dirFromField(unit, field);
+                if (dir) return dir;
+            }
         }
         return { x: nx, y: ny };
-    },
-
-    astar: function (sx, sy, tx, ty) {
-        if (this._pathCalls > 3) return null;
-        this._pathCalls++;
-        var self = this;
-        var c = this.cellSize;
-        var s = { x: Math.floor(sx / c), y: Math.floor(sy / c) };
-        var t = { x: Math.floor(tx / c), y: Math.floor(ty / c) };
-        if (!this.cellAt(t.x * c, t.y * c)) {
-            // 目标不可走时取附近可走点
-            var found = null;
-            for (var r = 1; r <= 6 && !found; r++) {
-                for (var ax = -r; ax <= r && !found; ax++)
-                    for (var ay = -r; ay <= r && !found; ay++) {
-                        var qx = t.x + ax, qy = t.y + ay;
-                        if (this.cellAt(qx * c, qy * c)) found = { x: qx, y: qy };
-                    }
-            }
-            if (!found) return null;
-            t = found;
-        }
-        var open = [{ x: s.x, y: s.y, g: 0, f: 0, p: null }];
-        var best = {}, key = function (x, y) { return x + ',' + y; };
-        best[key(s.x, s.y)] = 0;
-        var guard = 0;
-        while (open.length && guard++ < 4000) {
-            var bi = 0;
-            for (var i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
-            var cur = open.splice(bi, 1)[0];
-            if (cur.x === t.x && cur.y === t.y) {
-                var path = [], n = cur;
-                while (n) { path.push({ x: n.x * c + c / 2, y: n.y * c + c / 2 }); n = n.p; }
-                path.reverse();
-                return path;
-            }
-            var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-            for (var k = 0; k < 8; k++) {
-                var nx2 = cur.x + dirs[k][0], ny2 = cur.y + dirs[k][1];
-                if (nx2 < 0 || ny2 < 0 || nx2 >= this.cols || ny2 >= this.rows) continue;
-                if (!this.grid[ny2 * this.cols + nx2]) continue;
-                var ng = cur.g + (k < 4 ? 1 : 1.42);
-                var kk = key(nx2, ny2);
-                if (best[kk] !== undefined && best[kk] <= ng) continue;
-                best[kk] = ng;
-                var hx = Math.abs(nx2 - t.x), hy = Math.abs(ny2 - t.y);
-                open.push({ x: nx2, y: ny2, g: ng, f: ng + (hx + hy) + Math.min(hx, hy) * 0.42, p: cur });
-            }
-        }
-        return null;
     },
 
     /* ---------------- 单位 ---------------- */
@@ -353,7 +456,7 @@ LB.Battlefield.prototype = {
                     var u = this.spawnUnit(kind, b.own, p.x, p.y);
                     if (u) {
                         u.owner = b;
-                        cc.audioEngine.playEffect(LB.res('sound/barrack_create_' + LB.randInt(0, 3) + '.ogg'), false);
+                        LB.playSfx('barrack_create_' + LB.randInt(0, 3));
                     }
                 }
             }
@@ -369,7 +472,7 @@ LB.Battlefield.prototype = {
                     var dmg = (14 + b.level * 6) * LB.rand(0.9, 1.1);
                     target.hurt(dmg, b.own);
                     this.playEffect('bullet', 'Lightning', b.wx, b.wy + 46, 0.8, target);
-                    cc.audioEngine.playEffect(LB.res('sound/town_attack_' + LB.randInt(0, 3) + '.ogg'), false);
+                    LB.playSfx('town_attack_' + LB.randInt(0, 3));
                 }
             }
         }
@@ -484,6 +587,7 @@ LB.Battlefield.prototype = {
     },
 
     onBuildingDestroyed: function (b) {
+        delete this._fields[b.id];
         // 变成"空地"，双方都可以重建（原版：重建即占领）
         b.dead = false;
         b.type = 'space';
@@ -515,7 +619,7 @@ LB.Battlefield.prototype = {
         if (this.over) return;
         this.over = true;
         var self = this;
-        cc.audioEngine.playEffect(LB.res('sound/' + (win ? 'shengli' : 'shibai') + '.ogg'), false);
+        LB.playSfx(win ? 'shengli' : 'shibai');
         if (win) LB.Save.win(this.scene.mapKey, this.scene.mode, this.elapsed);
         this.scene.runAction(cc.sequence(cc.delayTime(1.1), cc.callFunc(function () {
             cc.director.runScene(new LB.ResultScene(win, self.scene.mapKey, self.scene.mode, self.elapsed));
@@ -542,7 +646,7 @@ LB.Battlefield.prototype = {
         b._buildSprite();
         b.refresh();
         var snd = type === 'mine' ? 'famer_build_1' : (type === 'barrack' ? 'barrack_build_1' : 'town_build_1');
-        cc.audioEngine.playEffect(LB.res('sound/' + snd + '.ogg'), false);
+        LB.playSfx(snd);
         return true;
     },
 
@@ -551,7 +655,7 @@ LB.Battlefield.prototype = {
         if (this.gold < costLv) { LB.W.toast(this.scene, '金币不足'); return false; }
         this.addGold(-costLv);
         b.upgrade();
-        cc.audioEngine.playEffect(LB.res('sound/levelup_success.ogg'), false);
+        LB.playSfx('levelup_success');
         return true;
     },
 

@@ -118,6 +118,10 @@ LB.LoadingScene = cc.Scene.extend({
                     target = new LB.BattleScene(parts[1] || '00101', parts[2] || 'normal');
                 } else if (v === 'levels') {
                     target = new LB.LevelSelectScene();
+                } else if (v === 'result') {
+                    target = new LB.ResultScene(true, '00101', 'normal', 95);
+                } else if (v === 'lose') {
+                    target = new LB.ResultScene(false, '00101', 'normal', 120);
                 }
             }
             self.runAction(cc.sequence(
@@ -162,7 +166,10 @@ LB.LoadingScene = cc.Scene.extend({
                                     'gui/uiwork/title_0.png', 'gui/uiwork/bigmap01.png',
                                     'gui/uiwork/micromap/micromap00101.png',
                                     'gui/uiwork/top_bar.png',
-                                    'gui/uiwork/victoryUI/victory_1.png'
+                                    'gui/uiwork/victoryUI/victory_1.png',
+                                    'gui/uiwork/victoryUI/victory_3.png',
+                                    'gui/uiwork/victoryUI/victory_4.png',
+                                    'gui/attack_here.png', 'gui/guard_here.png'
                                 ].map(LB.res);
                                 cc.loader.load(ui, function () { finish(); });
                             });

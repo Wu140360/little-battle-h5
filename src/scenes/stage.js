@@ -62,7 +62,7 @@ LB.StageScene = cc.Scene.extend({
         var go = function () {
             if (self._going) return;
             self._going = true;
-            cc.audioEngine.playEffect(LB.res('sound/stageui_click_2.ogg'), false);
+            LB.playSfx('stageui_click_2');
             cc.director.runScene(new LB.LevelSelectScene());
         };
         var full = new cc.Node();
@@ -93,7 +93,7 @@ LB.StageScene = cc.Scene.extend({
                     return p.x >= 0 && p.x <= s.width && p.y >= 0 && p.y <= s.height;
                 },
                 onTouchEnded: function () {
-                    cc.audioEngine.playEffect(LB.res('sound/click.ogg'), false);
+                    LB.playSfx('click');
                     cc.director.runScene(new LB.LevelSelectScene());
                 }
             }), btnStart);

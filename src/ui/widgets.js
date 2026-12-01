@@ -73,35 +73,31 @@ LB.W = {
             },
             onTouchEnded: function () {
                 n.setScale(1);
-                if (cb) { cc.audioEngine.playEffect(LB.res('sound/click_1.ogg'), false); cb(); }
+                if (cb) { LB.playSfx('click_1'); cb(); }
             },
             onTouchCancelled: function () { n.setScale(1); }
         }), n);
         return n;
     },
 
-    /** 文字按钮（原版 top_bar.png 做底） */
+    /** 文字按钮：琥珀色铜牌 + 深色描边，在深色木牌上也能看清 */
     textButton: function (text, w, h, cb, size) {
         var n = new cc.Node();
         n.setContentSize(cc.size(w, h));
-        var bg = new cc.Sprite(LB.res('gui/uiwork/top_bar.png'));
-        if (bg.getTexture()) {
-            var ts = bg.getContentSize();
-            bg.setAnchorPoint(0, 0);
-            bg.setScaleX(w / ts.width);
-            bg.setScaleY(h / ts.height);
-            bg.setColor(cc.color(214, 184, 124));
-            n.addChild(bg, 0);
-        } else {
-            var lc = new cc.LayerColor(cc.color(90, 66, 36), w, h);
-            lc.setAnchorPoint(0, 0);
-            n.addChild(lc, 0);
-        }
+
+        var plate = new cc.DrawNode();
+        var r = 6;
+        plate.drawRect(cc.p(1, 1), cc.p(w - 1, h - 1), cc.color(196, 152, 84, 255), 2, cc.color(86, 58, 28, 255));
+        plate.drawRect(cc.p(2, h * 0.55), cc.p(w - 2, h - 1), cc.color(232, 194, 122, 90), 0, cc.color(232, 194, 122, 90));
+        plate.setAnchorPoint(0, 0);
+        n.addChild(plate, 0);
+
         var lb = new cc.LabelTTF(text, LB.FONT, size || 20);
         lb.setPosition(w / 2, h / 2 + 1);
-        lb.setColor(cc.color(58, 38, 18));
+        lb.setColor(cc.color(58, 36, 16));
         n.addChild(lb, 1);
         n._label = lb;
+
         cc.eventManager.addListener(cc.EventListener.create({
             event: cc.EventListener.TOUCH_ONE_BY_ONE,
             swallowTouches: true,
@@ -113,7 +109,7 @@ LB.W = {
             },
             onTouchEnded: function () {
                 n.setScale(1);
-                if (cb) { cc.audioEngine.playEffect(LB.res('sound/click_1.ogg'), false); cb(); }
+                if (cb) { LB.playSfx('click_1'); cb(); }
             },
             onTouchCancelled: function () { n.setScale(1); }
         }), n);

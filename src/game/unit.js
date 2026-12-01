@@ -84,6 +84,7 @@ LB.Unit.prototype = {
     setTarget: function (building) {
         if (this.target === building) return;
         this.target = building;
+        this._navTarget = building;
         this.path = null;
         this.pathIdx = 0;
     },
@@ -108,16 +109,23 @@ LB.Unit.prototype = {
         }
 
         // 2. 攻打目标建筑
-        if (this.target && !this.target.dead) {
+        if (this.target && (this.target.dead || this.target.type === 'space'
+            || !this.bf.isEnemy(this.target.own, this.team))) {
+            this.target = null;
+            this._wp = null;
+            this.path = null;
+        }
+        if (this.target) {
             var t = this.target;
             var dd = LB.dist(this.wx, this.wy, t.wx, t.wy);
+            // 攻击判定要比"停下"的距离更宽松，否则会卡在两者之间的死区里不动
             var reach = this.range + t.radius * 0.8;
-            if (dd <= reach) {
+            if (dd <= reach + 8) {
                 this.faceTo(t.wx);
                 this.tryAttackBuilding(t);
                 return;
             }
-            this.walkTo(t.wx, t.wy, dt, reach);
+            this.walkTo(t.wx, t.wy, dt, reach - 4);
             return;
         }
 
@@ -125,51 +133,48 @@ LB.Unit.prototype = {
         var nb = this.bf.nearestEnemyBuilding(this);
         if (nb) {
             this.target = nb;
+            this._navTarget = nb;
             this.path = null;
         } else {
             this.playAnim('idle');
         }
     },
 
+    /**
+     * 朝目标走。
+     * 能直走就直走；被地形挡住就沿距离场的下坡方向逐格前进。
+     * 航点（_wp）会一直保留到走近为止，避免每帧重算导致原地抖动。
+     */
     walkTo: function (tx, ty, dt, stopAt) {
         this.playAnim('move');
         var d = LB.dist(this.wx, this.wy, tx, ty);
-        if (d <= (stopAt || 0) + 4) { this._stuck = 0; return; }
+        if (d <= (stopAt || 0) + 4) { this._wp = null; return; }
 
-        var dir = this.bf.pathDir(this, tx, ty);
-        var step = this.speed * (this._sped ? 1.35 : 1) * dt;
-        var vx = dir.x, vy = dir.y;
-        var nx = this.wx + vx * step, ny = this.wy + vy * step;
-        var moved = false;
+        var speed = this.speed * (this._sped ? 1.35 : 1);
+        var step = Math.min(speed * dt, d);
+        var vx, vy;
 
-        if (this.bf.canWalkAt(nx, ny)) {
-            this.wx = nx; this.wy = ny; moved = true;
-        } else if (this.bf.canWalkAt(this.wx + vx * step, this.wy)) {
-            this.wx += vx * step; moved = true;
-        } else if (this.bf.canWalkAt(this.wx, this.wy + vy * step)) {
-            this.wy += vy * step; moved = true;
-        }
-
-        if (!moved) {
-            // 沿墙滑动：试着往垂直方向绕
-            var px = -vy, py = vx;
-            if (this.bf.canWalkAt(this.wx + px * step, this.wy + py * step)) {
-                this.wx += px * step; this.wy += py * step; moved = true;
-            } else if (this.bf.canWalkAt(this.wx - px * step, this.wy - py * step)) {
-                this.wx -= px * step; this.wy -= py * step; moved = true;
-            }
-        }
-
-        if (!moved) {
-            // 连续卡住就无视地形硬推，避免整局停在原地
-            this._stuck = (this._stuck || 0) + dt;
-            if (this._stuck > 0.5) {
-                this.wx += vx * step;
-                this.wy += vy * step;
-            }
+        var straight = this.bf.canWalkAt(this.wx + (tx - this.wx) / d * 26, this.wy + (ty - this.wy) / d * 26);
+        if (straight || !this._navTarget) {
+            vx = (tx - this.wx) / d; vy = (ty - this.wy) / d;
+            this._wp = null;
         } else {
-            this._stuck = 0;
+            // 需要绕行：沿距离场走
+            if (!this._wp || LB.dist(this.wx, this.wy, this._wp.x, this._wp.y) < 8) {
+                this._wp = this.bf.nextWaypoint(this, this._navTarget);
+            }
+            var gx = this._wp ? this._wp.x : tx;
+            var gy = this._wp ? this._wp.y : ty;
+            var gd = LB.dist(this.wx, this.wy, gx, gy) || 1;
+            vx = (gx - this.wx) / gd;
+            vy = (gy - this.wy) / gd;
         }
+
+        this.wx += vx * step;
+        this.wy += vy * step;
+        // 不让单位跑出地图
+        this.wx = LB.clamp(this.wx, 8, this.bf.map.w - 8);
+        this.wy = LB.clamp(this.wy, 8, this.bf.map.h - 8);
 
         this.faceTo(tx);
         this.applyPos();
@@ -192,7 +197,7 @@ LB.Unit.prototype = {
         var dmg = this.atk * mul * LB.rand(0.9, 1.1);
         foe.hurt(dmg, this.team);
         this.bf.playEffect('effect/bullet.plist', (this.wx + foe.wx) / 2, (this.wy + foe.wy) / 2 + 20, 0.5);
-        cc.audioEngine.playEffect(LB.res('sound/' + this.attackSound()), false);
+        LB.playSfx(this.attackSound());
         var self = this;
         this.node.runAction(cc.sequence(cc.delayTime(0.18), cc.callFunc(function () {
             if (!self.dead && !self.bf.nearestEnemyUnit(self)) self.playAnim('move');
@@ -201,10 +206,14 @@ LB.Unit.prototype = {
 
     attackSound: function () {
         if (this.isHero) return this.kind + '_attack';
-        if (this.kind === 'warrior') return 'war_attack_1';
-        if (this.kind === 'archer') return 'archer_attack_1';
-        if (this.kind === 'duzi') return 'duzi_attack_1';
-        return 'war_attack_1';
+        var n = LB.SND_ATTACK[this.kind];
+        return n ? LB.pick(n) : 'war_attack_1';
+    },
+
+    dieSound: function () {
+        if (this.isHero) return this.kind + '_death';
+        var n = LB.SND_DIE[this.kind];
+        return n ? LB.pick(n) : 'war_die_1';
     },
 
     tryAttackBuilding: function (b) {
@@ -233,8 +242,7 @@ LB.Unit.prototype = {
         } else {
             this.sprite.runAction(cc.sequence(cc.fadeOut(0.3), cc.callFunc(this.remove, this)));
         }
-        var snd = this.isHero ? (this.kind + '_death') : (this.kind === 'duzi' ? 'duzi_die_1' : (this.kind + '_die_1'));
-        cc.audioEngine.playEffect(LB.res('sound/' + snd + '.ogg'), false);
+        LB.playSfx(this.dieSound());
     },
 
     remove: function () {

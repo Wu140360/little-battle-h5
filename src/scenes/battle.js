@@ -197,7 +197,7 @@ LB.BattleScene = cc.Scene.extend({
         if (this.bf.over) return;
         var b = this.pickBuilding(sp);
         if (!b) { LB.HUD.select(null); return; }
-        cc.audioEngine.playEffect(LB.res('sound/click_5.ogg'), false);
+        LB.playSfx('click_5');
         LB.HUD.select(b);
     },
 

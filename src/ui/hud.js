@@ -79,7 +79,7 @@ LB.HUD = {
             },
             onTouchEnded: function () {
                 n.setScale(n.getScale() / 0.94);
-                cc.audioEngine.playEffect(LB.res('sound/click_1.ogg'), false);
+                LB.playSfx('click_1');
                 cb && cb();
             },
             onTouchCancelled: function () { n.setScale(n.getScale() / 0.94); }
@@ -98,8 +98,8 @@ LB.HUD = {
         this.WHITELIST.concat(this.GROUPS).forEach(function (n) { keep[n] = 1; });
         root.getChildren().forEach(function (c) {
             var n = c._uiName;
-            if (!n) return;
-            if (!keep[n]) c.setVisible(false);
+            if (n && keep[n]) return;
+            c.setVisible(false);      // 没在名单里的一律隐藏（包括没有名字的）
         });
         // 顶部条里的星星单独处理
         var stars = this.map['ImageView_18775'];
@@ -279,7 +279,7 @@ LB.HUD = {
             }
         });
         bf.playEffect('strengthen', 'success', b.wx, b.wy + 30, 1);
-        cc.audioEngine.playEffect(LB.res('sound/skill_heal.ogg'), false);
+        LB.playSfx('skill_heal');
     },
 
     doSummon: function () {
@@ -291,7 +291,7 @@ LB.HUD = {
             bf.spawnUnit('skull', bf.playerTeam, p.x, p.y);
         }
         bf.playEffect('summon1', 'summon', b.wx, b.wy + 20, 1);
-        cc.audioEngine.playEffect(LB.res('sound/call_skull_1.ogg'), false);
+        LB.playSfx('call_skull_1');
     },
 
     doSpeed: function () {
@@ -301,7 +301,7 @@ LB.HUD = {
             if (u.team === bf.playerTeam && !u.dead) u.speed = u.speed * 1.6 / (u._sped ? 1.6 : 1), u._sped = true;
         });
         bf.playEffect('speedup', 'speedup_halo', b.wx, b.wy + 20, 1);
-        cc.audioEngine.playEffect(LB.res('sound/skill_speed.ogg'), false);
+        LB.playSfx('skill_speed');
         LB.W.toast(bf.scene, '全军加速');
     }
 };

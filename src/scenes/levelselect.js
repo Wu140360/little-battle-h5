@@ -35,26 +35,26 @@ LB.LevelSelectScene = cc.Scene.extend({
         if (bar.getTexture()) {
             bar.setScaleX(size.width / bar.getContentSize().width);
             bar.setScaleY(1.7);
-            bar.setPosition(size.width / 2, size.height - 24);
+            bar.setPosition(size.width / 2, size.height - 26);
             bar.setColor(cc.color(110, 88, 54));
             this.addChild(bar, 20);
         }
         var title = new cc.LabelTTF('选择战役', LB.FONT, 26);
-        title.setPosition(size.width / 2, size.height - 24);
+        title.setPosition(size.width / 2, size.height - 26);
         title.setColor(cc.color(250, 232, 190));
         this.addChild(title, 21);
 
-        var back = LB.W.textButton('返回', 92, 34, function () {
+        var back = LB.W.textButton('返回', 84, 30, function () {
             cc.director.runScene(new LB.StageScene());
         }, 18);
-        back.setPosition(size.width - 62, size.height - 24);
+        back.setPosition(size.width - 58, size.height - 26);
         this.addChild(back, 22);
 
         var keys = (LB.Data.levels && LB.Data.levels.normal) || [];
-        var cols = 6, cw = 138, chh = 96, gapX = 8, gapY = 10;
+        var cols = 6, cw = 138, chh = 88, gapX = 8, gapY = 9;
         var gridW = cols * cw + (cols - 1) * gapX;
         var x0 = (size.width - gridW) / 2 + cw / 2;
-        var y0 = size.height - 86;
+        var y0 = size.height - 104;
 
         keys.forEach(function (key, i) {
             var col = i % cols, row = Math.floor(i / cols);
@@ -117,7 +117,7 @@ LB.LevelSelectScene = cc.Scene.extend({
             },
             onTouchEnded: function () {
                 if (!unlocked) { LB.W.toast(self, '先通关前面的战役'); return; }
-                cc.audioEngine.playEffect(LB.res('sound/stageui_click_2.ogg'), false);
+                LB.playSfx('stageui_click_2');
                 self.showDetail(key);
             }
         }), node);

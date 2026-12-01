@@ -171,7 +171,7 @@ LB.Building.prototype = {
         this.dead = true;
         var bf = this.bf;
         bf.playEffect('effect/explosion.plist', this.wx, this.wy + 20, 0.9);
-        cc.audioEngine.playEffect(LB.res('sound/pop_destroy.ogg'), false);
+        LB.playSfx('pop_destroy');
 
         if (this.type === 'castle') {
             bf.onCastleDown(this.own);

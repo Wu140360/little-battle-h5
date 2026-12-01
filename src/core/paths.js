@@ -51,3 +51,28 @@ LB.getJSON = function (url, cb) {
     if (/[?&]debug=1/.test(location.search)) cc.log('[xhr] send ' + url);
     xhr.send(null);
 };
+
+/* ---- 音效：原版文件名不完全按兵种命名（warrior -> war_*），这里集中映射 ---- */
+LB.SND_ATTACK = {
+    warrior: ['war_attack_1', 'war_attack_2', 'war_attack_3'],
+    archer: ['archer_attack_1', 'archer_attack_2'],
+    duzi: ['duzi_attack_1', 'duzi_attack_2', 'duzi_attack_3'],
+    skull: ['skull_attack_1', 'skull_attack_2']
+};
+LB.SND_DIE = {
+    warrior: ['war_die_1', 'war_die_2', 'war_die_3'],
+    archer: ['archer_die_1', 'archer_die_2', 'archer_die_3'],
+    duzi: ['duzi_die_1', 'duzi_die_2', 'duzi_die_3'],
+    skull: ['skull_die_1', 'skull_die_2']
+};
+LB._missingSfx = {};
+
+/** 统一播放入口：缺失的音效只报一次，不刷屏 */
+LB.playSfx = function (name) {
+    if (!name || LB._missingSfx[name]) return;
+    try {
+        cc.audioEngine.playEffect(LB.res('sound/' + name + '.ogg'), false);
+    } catch (e) {
+        LB._missingSfx[name] = true;
+    }
+};
