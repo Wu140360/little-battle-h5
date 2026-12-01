@@ -50,8 +50,11 @@ LB.UI = {
     _applyCommon: function (node, o) {
         node.setAnchorPoint(o.anchorPointX === undefined ? 0.5 : o.anchorPointX,
             o.anchorPointY === undefined ? 0.5 : o.anchorPointY);
-        node.setScaleX(o.scaleX === undefined ? 1 : o.scaleX);
-        node.setScaleY(o.scaleY === undefined ? 1 : o.scaleY);
+        // 贴图按控件尺寸做过缩放（_fit），控件自身的 scale 要叠加上去
+        var fx = node._fit ? node._fit[0] : 1;
+        var fy = node._fit ? node._fit[1] : 1;
+        node.setScaleX((o.scaleX === undefined ? 1 : o.scaleX) * fx);
+        node.setScaleY((o.scaleY === undefined ? 1 : o.scaleY) * fy);
         if (o.rotation) node.setRotation(o.rotation);
         if (o.opacity !== undefined && o.opacity < 255) node.setOpacity(o.opacity);
         if (o.visible === false) node.setVisible(false);
@@ -114,7 +117,7 @@ LB.UI = {
                     node.setTexture(tex);
                     var ts = tex.getContentSize();
                     node.setTextureRect(cc.rect(0, 0, ts.width, ts.height));
-                    if (w && h) node.setScaleX(w / ts.width), node.setScaleY(h / ts.height);
+                    if (w && h && ts.width > 0 && ts.height > 0) node._fit = [w / ts.width, h / ts.height];
                 }
                 node.setContentSize(cc.size(w, h));
                 break;

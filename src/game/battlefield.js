@@ -690,6 +690,13 @@ LB.Battlefield.prototype = {
     updateHUD: function (force) {
         var m = this.hud;
         if (!m) return;
+        if (LB.HUD && LB.HUD.labSoldier) {
+            LB.HUD.labSoldier.setString(this.soldierCount + ' / ' + this.maxSoldiers);
+            LB.HUD.labGold.setString(String(Math.floor(this.gold)));
+            var left0 = Math.max(0, this.timeLimit - this.elapsed);
+            LB.HUD.labTime.setString(LB.W.timeStr(left0));
+            LB.HUD.labGem.setString('--');
+        }
         var now = Date.now();
         if (!force && now - (this._hudAt || 0) < 200) return;
         this._hudAt = now;

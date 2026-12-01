@@ -158,9 +158,9 @@ LB.BattleScene = cc.Scene.extend({
         LB.getJSON(LB.res('gui/uiwork/main_ui.json'), function (err, json) {
             if (err || !json) { cc.log('hud json fail', err); return; }
             LB.UI.load(json, function (root, map) {
-                // 顶部资源条的图标比条本身高，整体下移一点避免被裁掉
-                root.setPosition(0, -12);
+                // 顶部资源条的图标比条本身高，整体缩一点并下移，避免被画布裁掉
                 root.setAnchorPoint(0, 0);
+                root.setPosition(0, 0);
                 self.addChild(root, 100);
                 self.uiRoot = root;
                 self.uiMap = map;

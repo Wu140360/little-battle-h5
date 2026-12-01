@@ -23,6 +23,9 @@ LB.HUD = {
         this.prune();
         this.hideAll();
 
+        // 顶部资源条用原版图标重排，保证在任意屏幕比例下都完整可见
+        this.buildBar();
+
         // 信息面板里的建筑图标 + 名字（原版位置）
         this.infoPanel = map['img_info'];
         if (this.infoPanel) this.infoPanel.setVisible(false);
@@ -62,6 +65,59 @@ LB.HUD = {
         // 选择指示环
         this.ring = new cc.DrawNode();
         bf.world.addChild(this.ring, 30000);
+    },
+
+    /** 顶部资源条：原版 icon 贴图 + 自绘底板 */
+    buildBar: function () {
+        var map = this.map;
+        ['ImageView_18761', 'ImageView_18764', 'ImageView_18768', 'ImageView_18771', 'ImageView_18774']
+            .forEach(function (n) { if (map[n]) map[n].setVisible(false); });
+
+        var size = cc.winSize;
+        var h = 34, y = size.height - h;
+        var bar = new cc.Node();
+        bar.setPosition(0, y);
+        this.bf.scene.addChild(bar, 120);
+
+        var bg = new cc.DrawNode();
+        bg.drawRect(cc.p(0, 0), cc.p(size.width, h), cc.color(24, 18, 12, 215), 0, cc.color(24, 18, 12, 215));
+        bg.drawRect(cc.p(0, 0), cc.p(size.width, 2), cc.color(150, 118, 70, 120), 0, cc.color(150, 118, 70, 120));
+        bar.addChild(bg, 0);
+
+        var self = this;
+        var mk = function (icon, x, labelW) {
+            var sp = new cc.Sprite(LB.res('gui/uiwork/' + icon));
+            if (sp.getTexture()) {
+                var ts = sp.getContentSize();
+                var sc = 26 / Math.max(ts.width, ts.height);
+                sp.setScale(sc);
+                sp.setPosition(x, h / 2);
+                bar.addChild(sp, 2);
+            }
+            var lb = new cc.LabelTTF('', LB.FONT_NUM, 17);
+            lb.setAnchorPoint(0, 0.5);
+            lb.setPosition(x + 17, h / 2 + 1);
+            lb.setColor(cc.color(246, 228, 186));
+            bar.addChild(lb, 2);
+            return lb;
+        };
+
+        this.labSoldier = mk('soldier.png', 26, 90);
+        this.labGold = mk('food.png', 210, 90);
+        this.labTime = mk('clock.png', 400, 90);
+        this.labGem = mk('stone.png', 560, 60);
+
+        var stars = new cc.Sprite(LB.res('gui/uiwork/stars_achieve.png'));
+        if (stars.getTexture()) {
+            var st = stars.getContentSize();
+            stars.setScale(26 / st.height);
+            stars.setPosition(size.width - 250, h / 2);
+            bar.addChild(stars, 2);
+        }
+
+        var pause = LB.W.textButton('II', 42, 26, function () { self.bf.scene.showPause(); }, 16);
+        pause.setPosition(size.width - 52, 4);
+        bar.addChild(pause, 3);
     },
 
     bind: function (name, cb) {
